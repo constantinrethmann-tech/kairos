@@ -1746,6 +1746,7 @@ function normalize(s) {
   if (s.atlasV < 5) { atlasMore(s.atlas); s.atlasV = 5; }
   if (s.atlasV < 6) { atlasMicro(s); s.atlasV = 6; }
   if (s.atlasV < 7) { atlasFinals(s.atlas); s.atlasV = 7; }
+  if (s.atlasV < 8) { atlasDec(s.atlas); s.atlasV = 8; }
   s.atlas.forEach(n => { if (n.parent === undefined) n.parent = null; });
   if (!s.targets || typeof s.targets !== 'object' || Array.isArray(s.targets)) s.targets = {};
   if (!s.debriefs || typeof s.debriefs !== 'object' || Array.isArray(s.debriefs)) s.debriefs = {};
@@ -3408,6 +3409,32 @@ function finalsSeed(events) {
   [['2026-12-07', 'Micro final', 'micro'], ['2026-12-09', 'Applied Math final', 'math'], ['2026-12-11', 'OB final', 'ob'], ['2026-12-12', 'Spanish final', 'spanish'], ['2026-12-15', 'Business Law final', 'law'], ['2026-12-17', 'Programming final', 'programming']].forEach(([date, title, key]) => {
     if (!events.some(e => e.date === date && e.title.toLowerCase().includes(key))) events.push({ id: 'final-' + date, date, time: '09:00', title, seed: true });
   });
+}
+// late November files: Math Unit 4 in full, Micro Topics 5 and 6 and Seminars 5 and 6.
+// A name is only replaced while it is still the one KAIROS put there, so your own renames stay.
+function atlasDec(list) {
+  const sub = name => list.find(n => n.parent === 'a-uni' && n.name.toLowerCase() === name);
+  const kid = (p, pre) => list.find(x => x.parent === p.id && x.name.toLowerCase().startsWith(pre.toLowerCase()));
+  const put = (p, pre, name, order, was) => {
+    const n = kid(p, pre);
+    if (n) { if (n.name === was || n.name.toLowerCase() === pre.toLowerCase()) n.name = name; return n; }
+    const m = { id: p.id + '-d' + pre.replace(/[^a-zA-Z0-9]/g, ''), parent: p.id, name, note: '', rating: 0, remind: 0, createdAt: order, starter: true }; list.push(m); return m;
+  };
+  const math = sub('math');
+  if (math) {
+    const u4 = put(math, 'Unit 4', 'Unit 4 · Multivariable Optimization', 203, 'Unit 4 · Optimization');
+    put(u4, '4.1', '4.1 Stationary points', 300, '4.1 Unconstrained optimization');
+    [['4.2', 'Extreme points'], ['4.3', 'Constrained optimization I: the graphical method'], ['4.4', 'Constrained optimization II: Lagrange multipliers']].forEach(([t, x], i) => put(u4, t, t + ' ' + x, 301 + i));
+  }
+  const micro = sub('microeconomics');
+  if (micro) {
+    const t5 = put(micro, 'Topic 5', 'Topic 5 · Production and cost functions', 405);
+    ['Short run and long run, production factors', 'The production function and returns to scale', 'Marginal and average product', 'Well-known production functions', 'The cost function: fixed, average and marginal cost', 'Short-run and long-run costs', 'Economies of scale and minimum efficient scale', 'The supply curve and profit maximization'].forEach((x, i) => put(t5, x, x, 500 + i));
+    const t6 = put(micro, 'Topic 6', 'Topic 6 · Monopoly', 406);
+    ['The monopoly and its causes', "The monopolist's problem: marginal revenue and equilibrium", 'Deadweight loss and rent seeking', 'Monopoly power: the Lerner index'].forEach((x, i) => put(t6, x, x, 600 + i));
+    const sem = kid(micro, 'Seminars');
+    if (sem) ['Seminar 5', 'Seminar 6'].forEach((x, i) => put(sem, x, x, 700 + i));
+  }
 }
 function atlasLaw(list) {
   const law = list.find(n => n.parent === 'a-uni' && n.name.toLowerCase() === 'business law'); if (!law) return;
