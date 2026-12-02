@@ -488,6 +488,10 @@ input[type=date].in,input[type=time].in{min-height:42px}
 .round:hover{border-color:var(--seam-3);background:var(--hull-2)}
 .round svg{width:12px;height:12px}
 .burn-ctrls .btn-primary,.burn-ctrls .btn-ghost{height:48px;padding:0 22px}
+.burn-fixlink{display:block;margin:16px auto 0;font-family:var(--f-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dust)}
+.burn-fixlink:hover{color:var(--frost)}
+.burn-fix{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:16px;font-size:13.5px;color:var(--mist)}
+.burn-fix .in{width:84px;height:36px}
 .burn-stages{position:relative;width:100%;max-width:480px;margin:clamp(22px,4vh,36px) auto 0}
 .burn-stages .eyebrow{margin-bottom:8px}
 
@@ -4622,13 +4626,15 @@ function ignite(id) {
   commit(); openBurn(); wakeOn();
 }
 function openBurn() { if (!state.active) return; ui.burnOpen = true; burnEl.hidden = false; lock(); renderBurn(); }
-function closeBurn() { ui.burnOpen = false; burnEl.hidden = true; unlock(); renderPill(); }
+function closeBurn() { ui.burnFix = false; ui.burnOpen = false; burnEl.hidden = true; unlock(); renderPill(); }
 
 // End the active burn and write it to the log. Returns minutes logged.
+// After "Wrong time?" (a.fixMs) the burn keeps its start and runs only as long as you say.
 function logActive(land) {
   const a = state.active; if (!a) return 0;
   const v = vec(a.vectorId);
-  const ms = elapsedMs(a), min = Math.round(ms / 60000), end = a.paused && a.pausedAt ? a.pausedAt : Date.now();
+  const real = elapsedMs(a), ms = a.fixMs != null ? Math.min(a.fixMs, real) : real, min = Math.round(ms / 60000);
+  const end = (a.paused && a.pausedAt ? a.pausedAt : Date.now()) - (real - ms);
   if (min >= 1 && v) state.sessions.push({ id: uid(), vectorId: v.id, fieldId: v.fieldId, title: v.title, start: end - ms, min, plan: Math.round((a.planMs || a.targetMs) / 60000), pauses: a.pauses || 0, g: v.gravity, day: dkey(new Date(end - ms)), ...(v.eventId ? { eventId: v.eventId } : {}) });
   if (land && v) v.landedAt = Date.now();
   if (v && v.planId && min >= 1) { const p = state.plan.find(x => x.id === v.planId); if (p && (!p.min || min >= p.min * .8)) p.done = true; }
@@ -4659,6 +4665,8 @@ function renderBurn() {
       <button class="btn-primary" data-action="burn-end">End burn</button>
       <button class="btn-ghost" data-action="burn-land">${I.check} Land</button>
     </div>
+    ${ui.burnFix ? `<div class="burn-fix"><label for="bfix">Studied for</label><input id="bfix" class="in" type="number" min="1" inputmode="numeric" value="${Math.max(1, Math.min(Math.round(a.targetMs / 60000), Math.round(elapsedMs(a) / 60000)))}"><span>min</span><button class="btn-ghost sm" data-action="burn-fix-end">End with this</button><button class="btn-text sm" data-action="burn-fix-x">Cancel</button></div>`
+      : `<button class="burn-fixlink" data-action="burn-fix">Wrong time?</button>`}
     ${v.stages.length ? `<div class="burn-stages"><div class="eyebrow">Stages · ${v.stages.filter(s => s.done).length}/${v.stages.length}</div>${stagesList(v)}</div>` : ''}
   </div>`;
   tick();
@@ -4909,6 +4917,12 @@ document.addEventListener('click', e => {
       if (a.paused) { a.startedAt = Date.now(); a.paused = false; delete a.pausedAt; wakeOn(); primeAudio(); }
       else { a.accMs = elapsedMs(a); a.paused = true; a.pausedAt = Date.now(); a.pauses = (a.pauses || 0) + 1; wakeOff(); }
       commit(); break;
+    }
+    case 'burn-fix': ui.burnFix = true; renderBurn(); setTimeout(() => { const i = $('#bfix'); i && i.select(); }, 0); break;
+    case 'burn-fix-x': ui.burnFix = false; renderBurn(); break;
+    case 'burn-fix-end': {
+      const m = Math.round(+($('#bfix') || {}).value); if (!(m >= 1)) { toast('Enter the minutes you studied'); break; }
+      state.active.fixMs = m * 60000; const min = logActive(false); closeBurn(); commit(); toast(`Logged ${fmtMin(min)}`); break;
     }
     case 'burn-end': { const min = logActive(false); closeBurn(); commit(); toast(min >= 1 ? `Logged ${fmtMin(min)}` : 'Under a minute, not logged'); break; }
     case 'burn-land': { const v = vec(state.active.vectorId); const min = logActive(true); closeBurn(); commit(); toast(`Landed · ${v.title}${min >= 1 ? ' · ' + fmtMin(min) : ''}`); break; }
