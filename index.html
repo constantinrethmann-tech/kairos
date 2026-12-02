@@ -266,6 +266,10 @@ svg{display:block}
 .log td.mono{font-size:10px;color:var(--dust);white-space:nowrap;letter-spacing:.06em}
 .log td.r{text-align:right;color:var(--frost);padding-right:0}
 .log .lt{overflow-wrap:anywhere}
+.log-min{font:inherit;color:inherit;letter-spacing:inherit;padding:2px 6px;margin:-2px -6px;border-radius:6px}
+.log-min:hover{background:var(--hull-2)}
+.log-ed{display:inline-flex;align-items:center;gap:6px}
+.log-ed .in{width:76px;height:32px;font-size:12.5px;padding:0 8px}
 .log .lf{display:block;font-family:var(--f-mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dust);margin-top:2px}
 .tbl-wrap{overflow-x:auto}
 
@@ -3753,10 +3757,13 @@ function renderTelemetry() {
   const fmax = Math.max(1, ...fieldRows.map(r => r[1]));
   const log = [...state.sessions].sort((a, b) => b.start - a.start).slice(0, 6);
 
+  const logMin = s => ui.sessEdit === s.id
+    ? `<span class="log-ed" data-form="sess-edit" data-sess-id="${s.id}"><input class="in" type="number" min="1" inputmode="numeric" value="${s.min}" aria-label="Minutes"><button class="btn-ghost sm" type="button" data-submit>Save</button><button class="ev-x" data-sess-del="${s.id}" aria-label="Delete this burn">×</button></span>`
+    : `<button class="log-min" data-sess="${s.id}" aria-label="Change ${s.min} minutes">${s.min} MIN</button>`;
   return `
   <div class="vhead"><div><div class="eyebrow">Telemetry</div><h1>Where your time went</h1></div></div>
   ${teleOverview(streak)}
-  ${section('Burn log', state.sessions.length, log.length ? `<div class="tbl-wrap"><table class="log"><tbody>${log.map(s => `<tr><td class="mono">${dayLabel(s.day).toUpperCase()}<br>${hhmm(s.start)}</td><td class="lt">${esc((vec(s.vectorId) || {}).title || s.title)}<span class="lf">${esc(fieldName(s.fieldId))}</span></td><td class="mono r">${s.min} MIN</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No burns yet. Ignite a vector and it shows up here.</div>`)}
+  ${section('Burn log', state.sessions.length, log.length ? `<div class="tbl-wrap"><table class="log"><tbody>${log.map(s => `<tr><td class="mono">${dayLabel(s.day).toUpperCase()}<br>${hhmm(s.start)}</td><td class="lt">${esc((vec(s.vectorId) || {}).title || s.title)}<span class="lf">${esc(fieldName(s.fieldId))}</span></td><td class="mono r">${logMin(s)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No burns yet. Ignite a vector and it shows up here.</div>`)}
   ${section('By field', '7 days', fieldRows.length ? `<div class="hbars">${fieldRows.map(([f, m]) => `<div class="hb" data-tip="${esc(fieldName(f))} · ${fmtMin(m)}"><span class="hn">${esc(fieldName(f))}</span><span class="ht"><b style="width:${m / fmax * 100}%"></b></span><span class="hv">${fmtMin(m).toUpperCase()}</span></div>`).join('')}</div>` : `<div class="empty">Nothing burned in the last 7 days.</div>`)}
   <section class="mo-hero tele">${moBlock('t', ui.moRange.t, mapWidth(), moModel())}</section>
       ${section('Burn per day', '14 days', `
@@ -4776,6 +4783,8 @@ document.addEventListener('click', e => {
   if (ds.hmode) { state.prefs.horizon = ds.hmode; if (ui.view !== 'horizon') setView('horizon'); commit(); viewIn(); window.scrollTo(0, 0); return; }
   if (ds.moLine) { ui.moLine[ds.moLine] = !ui.moLine[ds.moLine]; ui.moScrub = null; ui.moAnim = ds.moLine; renderView(); ui.moAnim = null; return; }
   if (ds.moRange) { const [mid, r] = ds.moRange.split('|'); ui.moRange[mid] = r; ui.moScrub = null; ui.moAnim = mid; renderView(); ui.moAnim = null; return; }
+  if (ds.sess) { ui.sessEdit = ui.sessEdit === ds.sess ? null : ds.sess; renderView(); setTimeout(() => { const i = document.querySelector('[data-form="sess-edit"] input'); i && i.select(); }, 0); return; }
+  if (ds.sessDel) { const x = state.sessions.find(y => y.id === ds.sessDel); state.sessions = state.sessions.filter(y => y.id !== ds.sessDel); ui.sessEdit = null; commit(); toast(`Burn deleted${x ? ' · ' + fmtMin(x.min) : ''}`); return; }
   if (ds.evDel) { state.events = state.events.filter(e => e.id !== ds.evDel); commit(); return; }
   if (ds.fin != null) { ui.finOpen = !ds.fin || ui.finOpen === ds.fin ? null : ds.fin; renderView(); return; }
   if (ds.finLog != null) { ui.finLog = ds.finLog || null; ui.finTests = null; renderView(); if (ui.finLog) setTimeout(() => { const i = document.querySelector('[data-form="fin-test"] input'); i && i.focus(); }, 0); return; }
@@ -5020,6 +5029,10 @@ function submitForm(f) {
     const inp = f.querySelector('input'), v = parseFloat(inp.value), n = atNode(f.dataset.node), x = n && (n.tests || []).find(t => t.id === f.dataset.test);
     if (!x || !(v >= 0 && v <= 100)) { inp.focus(); toast('Enter a score from 0 to 100'); return; }
     x.score = Math.round(v); finApply(n); commit(); toast(`Test changed · ${x.score}%`);
+  } else if (f.dataset.form === 'sess-edit') {
+    const inp = f.querySelector('input'), m = Math.round(+inp.value), x = state.sessions.find(y => y.id === f.dataset.sessId);
+    if (!x || !(m >= 1)) { inp.focus(); toast('Enter the minutes, 1 or more'); return; }
+    x.min = m; ui.sessEdit = null; commit(); toast(`Burn changed · ${fmtMin(m)}`);
   } else if (f.dataset.form === 'plan-add') {
     const inp = f.querySelector('input'), day = f.dataset.day; if (!planAdd(inp.value.trim(), day)) { inp.focus(); return; }
     commit(); setTimeout(() => { const i = document.querySelector(`[data-form="plan-add"][data-day="${day}"] input`); i && i.focus(); }, 0);
